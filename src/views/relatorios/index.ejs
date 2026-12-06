@@ -151,7 +151,7 @@
       <% if (selected.masked) { %><div class="alert alert-info">A autoavaliação fica oculta até você enviar a sua avaliação desta pessoa.</div><% } %>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Competência</th><th class="center">Exigido</th><th class="center">Autoavaliação</th><th class="center"><%= selected.cl.self_verification ? 'Autoverificação' : 'Gestor' %></th><th class="center">Diferença (gestor − auto)</th><th>Lacuna</th></tr></thead>
+          <thead><tr><th>Competência</th><th class="center">Exigido</th><th class="center">Autoavaliação</th><th class="center"><%= selected.cl.self_verification ? 'Autoverificação' : 'Gestor' %></th><th class="center">Diferença (gestor − exigido)</th><th>Lacuna</th></tr></thead>
           <tbody>
             <% selected.items.forEach(function (i) { %>
               <tr>
@@ -226,7 +226,7 @@
 <% if (tab === 'competencia') { %>
   <section class="card">
     <h2>Visão por competência</h2>
-    <p class="muted">Considera as avaliações do gestor (e autoverificações) já enviadas. Diferença média = nota do gestor − autoavaliação; negativa indica autoavaliação acima da avaliação do gestor.</p>
+    <p class="muted">Considera as avaliações do gestor (e autoverificações) já enviadas. Diferença média = nota do gestor − nível exigido para o cargo; negativa indica média abaixo do exigido (lacuna).</p>
     <div class="table-wrap">
       <table class="table">
         <thead><tr><th>Competência</th><th class="right">Avaliadas</th><th class="right">Atende</th><th class="right">Lacunas</th><th>% que atende</th><th class="right">Média exigida</th><th class="right">Média verificada</th><th class="right">Média auto</th><th class="right">Dif. média</th></tr></thead>
