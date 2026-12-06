@@ -88,7 +88,7 @@
           <th class="center">Exigido</th>
           <% if (!isSelf) { %><th class="center">Autoavaliação</th><% } %>
           <th class="center"><%= isSelf ? 'Autoverificação' : 'Gestor' %></th>
-          <% if (!isSelf) { %><th class="center" title="Nota do gestor menos a autoavaliação">Diferença</th><% } %>
+          <% if (!isSelf) { %><th class="center" title="Nota do gestor menos o nível exigido para o cargo">Diferença</th><% } %>
           <th>Situação</th>
         </tr>
       </thead>
@@ -121,7 +121,7 @@
               <td class="center"><%- aR != null ? u.levelChip(aR) : (access.blockedAsEvaluator && autoSt === 'enviada' ? '<span class="muted small">oculta</span>' : '<span class="muted">—</span>') %></td>
             <% } %>
             <td class="center"><%- gR != null ? u.levelChip(gR) : '<span class="muted">—</span>' %></td>
-            <% if (!isSelf) { %><td class="center"><%= aR != null && gR != null ? u.diffText(gR - aR) : '—' %></td><% } %>
+            <% if (!isSelf) { %><td class="center"><%= gR != null ? u.diffText(gR - c.required) : '—' %></td><% } %>
             <td><%- u.gapBadge(c.required, gR) %></td>
           </tr>
         <% }) %>

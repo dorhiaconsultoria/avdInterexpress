@@ -43,7 +43,7 @@ async function detailRows(list, cycle, viewer) {
         gestor,
         autoEvidence: a ? a.evidence : null,
         gestorEvidence: g ? g.evidence : null,
-        diff: auto != null && gestor != null && !cl.self_verification ? gestor - auto : null,
+        diff: gestor != null ? gestor - required : null,
         gap: gestor != null && gestor < required ? gestor - required : 0,
         meets: gestor != null ? gestor >= required : null,
       });
@@ -116,7 +116,7 @@ function byCompetency(rows, comps) {
   return comps.map((c) => {
     const its = rows.map((r) => r.items.find((i) => i.code === c.code)).filter(Boolean);
     const verified = its.filter((i) => i.gestor != null);
-    const pair = its.filter((i) => i.gestor != null && i.auto != null && i.diff != null);
+    const pair = its.filter((i) => i.gestor != null && i.diff != null);
     const atende = verified.filter((i) => i.meets).length;
     return {
       code: c.code,

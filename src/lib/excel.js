@@ -61,7 +61,7 @@ async function reportWorkbook(report, section = 'todas') {
     }
     sheet(wb, 'Resultado individual', [
       ['Colaborador', 'colab', 16], ['Cód.', 'code', 7], ['Cargo', 'cargo', 28], ['Área', 'area', 22], ['Avaliador', 'aval', 28],
-      ['Competência', 'comp', 36], ['Exigido', 'req', 9], ['Autoavaliação', 'auto', 13], ['Gestor', 'gestor', 9], ['Diferença (gestor − auto)', 'diff', 13],
+      ['Competência', 'comp', 36], ['Exigido', 'req', 9], ['Autoavaliação', 'auto', 13], ['Gestor', 'gestor', 9], ['Diferença (gestor − exigido)', 'diff', 13],
       ['Lacuna', 'lacuna', 10], ['Status', 'status', 14], ['Evidência autoavaliação', 'evAuto', 50], ['Evidência gestor', 'evGestor', 50],
     ], rows);
   }
@@ -91,7 +91,7 @@ async function reportWorkbook(report, section = 'todas') {
   if (all || section === 'competencia') {
     const ws = sheet(wb, 'Por competência', [
       ['Competência', 'comp', 38], ['Aplicável', 'apl', 10], ['Avaliadas', 'av', 10], ['Atende', 'at', 9], ['Lacunas', 'lac', 9], ['% que atende', 'pct', 12],
-      ['Média exigida', 'mex', 12], ['Média verificada', 'mver', 13], ['Média auto', 'mauto', 11], ['Dif. média (gestor − auto)', 'dif', 14],
+      ['Média exigida', 'mex', 12], ['Média verificada', 'mver', 13], ['Média auto', 'mauto', 11], ['Dif. média (gestor − exigido)', 'dif', 14],
     ], report.byCompetency.map((c) => ({
       comp: `${c.code} ${c.name}`, apl: c.aplicavel, av: c.avaliadas, at: c.atende, lac: c.lacunas, pct: pct(c.pctAtende),
       mex: c.mediaExigida, mver: c.mediaVerificada, mauto: c.mediaAuto, dif: c.difMedia,

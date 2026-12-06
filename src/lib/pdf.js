@@ -165,7 +165,7 @@ async function checklistPdf(bundle, access) {
     const row = [{ text: c.code, bold: true }, c.name, { text: lvl(c.required), alignment: 'center' }];
     if (!isSelf) row.push({ text: a ? `${aR}` : (access.blockedAsEvaluator ? 'oculta' : '—'), alignment: 'center' });
     row.push({ text: lvl(gR), alignment: 'center' });
-    if (!isSelf) row.push({ text: aR != null && gR != null ? `${gR - aR > 0 ? '+' : ''}${gR - aR}` : '—', alignment: 'center' });
+    if (!isSelf) row.push({ text: gR != null ? `${gR - c.required > 0 ? '+' : ''}${gR - c.required}` : '—', alignment: 'center' });
     row.push(gapText(c.required, gR));
     return row;
   });
