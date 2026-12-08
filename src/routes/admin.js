@@ -362,21 +362,62 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((c) => String(c).trim()));
 }
 
+function cellText(v) {
+  if (v == null) return '';
+  if (typeof v === 'object') {
+    if (Array.isArray(v.richText)) return v.richText.map((t) => t.text || '').join('');
+    if (v.text) return typeof v.text === 'string' ? v.text : cellText(v.text);
+    if (v.hyperlink) return String(v.hyperlink).replace(/^mailto:/, '');
+    if (v.result != null) return String(v.result);
+    return '';
+  }
+  return String(v);
+}
+
+/** Lê a planilha como linhas { n: número da linha, cells: [texto...] } sem células vazias "faltando". */
 async function readSheet(file) {
   const ext = path.extname(file.originalname).toLowerCase();
-  if (ext === '.csv' || ext === '.txt') return parseCsv(file.buffer.toString('utf8').replace(/^﻿/, ''));
+  if (ext === '.csv' || ext === '.txt') {
+    return parseCsv(file.buffer.toString('utf8').replace(/^\uFEFF/, '')).map((cells, i) => ({ n: i + 1, cells }));
+  }
   if (ext !== '.xlsx') throw Object.assign(new Error('Use um arquivo .xlsx ou .csv.'), { status: 400, expose: true });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(file.buffer);
   const ws = wb.worksheets[0];
   const rows = [];
-  ws.eachRow((r) => {
-    rows.push(r.values.slice(1).map((v) => {
-      if (v && typeof v === 'object') return v.text || (v.hyperlink ? String(v.hyperlink).replace(/^mailto:/, '') : '') || (v.result != null ? String(v.result) : '');
-      return v == null ? '' : String(v);
-    }));
+  ws.eachRow((r, n) => {
+    const vals = r.values;
+    const cells = Array.from({ length: Math.max(0, vals.length - 1) }, (_, i) => cellText(vals[i + 1]).trim());
+    rows.push({ n, cells });
   });
   return rows;
+}
+
+/** Distância de edição (para aceitar pequenas diferenças de grafia nos nomes). */
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** Localiza a pessoa pelo nome: igual, pelo primeiro nome ou com grafia parecida (1 letra de diferença). */
+function matchByName(users, name) {
+  const target = norm(name);
+  const first = target.split(/\s+/)[0];
+  const exact = users.filter((u) => norm(u.name) === target);
+  if (exact.length === 1) return { user: exact[0], approx: false };
+  const byFirst = users.filter((u) => norm(u.name).split(/\s+/)[0] === first || norm(u.name) === first);
+  if (byFirst.length === 1) return { user: byFirst[0], approx: norm(byFirst[0].name) !== target };
+  if (first.length >= 5) {
+    const near = users.filter((u) => editDistance(norm(u.name).split(/\s+/)[0], first) <= 1);
+    if (near.length === 1) return { user: near[0], approx: true };
+  }
+  return { user: null };
 }
 
 router.post('/pessoas/importar', memUpload.single('arquivo'), auth.csrfAfterUpload, async (req, res, next) => {
@@ -390,42 +431,53 @@ router.post('/pessoas/importar', memUpload.single('arquivo'), auth.csrfAfterUplo
       await auth.flash(req, 'error', 'A planilha está vazia.');
       return res.redirect('/admin/pessoas#importar');
     }
-    const header = rows[0].map(norm);
-    const col = (names) => header.findIndex((h) => names.some((n) => h === n || h.startsWith(n)));
-    const iCode = col(['codigo', 'cod', 'cod.']);
-    const iName = col(['colaborador', 'nome']);
-    const iEmail = col(['e-mail', 'email']);
-    if (iEmail < 0 || (iCode < 0 && iName < 0)) {
-      await auth.flash(req, 'error', 'A planilha precisa das colunas "E-mail" e "Código" (ou "Colaborador").');
+    // O cabeçalho pode não estar na primeira linha (ex.: título acima da tabela)
+    const isEmailH = (h) => h === 'e-mail' || h === 'email' || h.startsWith('e-mail') || h.startsWith('email');
+    const isCodeH = (h) => h === 'codigo' || h === 'cod' || h === 'cod.';
+    const isNameH = (h) => h.startsWith('colaborador') || h === 'nome' || h.startsWith('nome ');
+    const headerIdx = rows.slice(0, 15).findIndex((r) => {
+      const h = r.cells.map(norm);
+      return h.some(isEmailH) && (h.some(isCodeH) || h.some(isNameH));
+    });
+    if (headerIdx < 0) {
+      await auth.flash(req, 'error', 'A planilha precisa das colunas "E-mail" e "Código" (ou "Nome").');
       return res.redirect('/admin/pessoas#importar');
     }
+    const header = rows[headerIdx].cells.map(norm);
+    const iCode = header.findIndex(isCodeH);
+    const iName = header.findIndex(isNameH);
+    const iEmail = header.findIndex(isEmailH);
     const vincs = await domain.listVinculos();
     const users = await domain.listUsers({ activeOnly: true });
     const planned = new Map();
-    const result = { atualizados: [], ignorados: [], erros: [] };
-    rows.slice(1).forEach((r, idx) => {
-      const line = idx + 2;
-      const email = String(r[iEmail] || '').trim().toLowerCase();
+    const result = { atualizados: [], ignorados: [], erros: [], aproximados: [] };
+    for (const { n: line, cells: r } of rows.slice(headerIdx + 1)) {
+      const rawEmail = String(r[iEmail] || '').trim().toLowerCase();
       const code = iCode >= 0 ? String(r[iCode] || '').trim().toUpperCase() : '';
       const name = iName >= 0 ? String(r[iName] || '').trim() : '';
-      if (!email) { result.ignorados.push(`Linha ${line}: sem e-mail`); return; }
-      if (!EMAIL_RE.test(email)) { result.erros.push(`Linha ${line}: e-mail inválido (${email})`); return; }
+      if (!rawEmail && !code && !name) continue;
+      if (!rawEmail) { result.ignorados.push(`Linha ${line}: sem e-mail (${code || name})`); continue; }
+      const emails = [...new Set(rawEmail.split(/[\s|,;/]+/).filter(Boolean))];
+      if (emails.length > 1) { result.erros.push(`Linha ${line}: ${name || code} tem mais de um e-mail; deixe só o que será usado no login`); continue; }
+      const email = emails[0];
+      if (!EMAIL_RE.test(email)) { result.erros.push(`Linha ${line}: e-mail inválido (${email})`); continue; }
       let user = null;
       if (code) {
         const v = vincs.find((x) => x.cargo_code === code);
         if (v) user = users.find((u) => u.id === v.user_id);
       }
       if (!user && name) {
-        const matches = users.filter((u) => norm(u.name) === norm(name));
-        if (matches.length === 1) [user] = matches;
+        const m = matchByName(users, name);
+        user = m.user;
+        if (user && m.approx) result.aproximados.push(`Linha ${line}: "${name}" foi associado a ${user.name}`);
       }
-      if (!user) { result.erros.push(`Linha ${line}: pessoa não encontrada (${code || name})`); return; }
+      if (!user) { result.erros.push(`Linha ${line}: pessoa não encontrada (${code || name})`); continue; }
       if (planned.has(user.id) && planned.get(user.id) !== email) {
         result.erros.push(`Linha ${line}: ${user.name} aparece com dois e-mails diferentes`);
-        return;
+        continue;
       }
       planned.set(user.id, email);
-    });
+    }
     for (const [userId, email] of planned) {
       const other = await dbm.get('SELECT id, name FROM users WHERE email = ? AND id != ?', email, userId);
       if (other && !planned.has(other.id)) {
