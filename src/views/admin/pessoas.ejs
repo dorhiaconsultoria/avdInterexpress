@@ -8,6 +8,7 @@
   <section class="card" id="importar-resultado">
     <h2>Resultado da importação</h2>
     <p><strong><%= resultado.atualizados.length %></strong> e-mail(s) atualizado(s) · <strong><%= resultado.erros.length %></strong> erro(s) · <%= resultado.ignorados.length %> linha(s) ignorada(s).</p>
+    <% if (resultado.aproximados && resultado.aproximados.length) { %><div class="alert alert-warn"><strong>Confira:</strong> estes nomes foram associados por grafia parecida.<ul class="plain"><% resultado.aproximados.forEach(function (e) { %><li><%= e %></li><% }) %></ul></div><% } %>
     <% if (resultado.erros.length) { %><div class="alert alert-error"><ul class="plain"><% resultado.erros.forEach(function (e) { %><li><%= e %></li><% }) %></ul></div><% } %>
     <% if (resultado.atualizados.length) { %><details><summary>Ver atualizados</summary><ul class="plain"><% resultado.atualizados.forEach(function (e) { %><li><%= e %></li><% }) %></ul></details><% } %>
   </section>

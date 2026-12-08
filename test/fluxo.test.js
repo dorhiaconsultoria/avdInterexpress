@@ -396,3 +396,25 @@ test('anexos de evidência e logo ficam guardados no banco', async () => {
   const pdf = await c.get(`/checklists/${await checklistOf('F15')}/pdf`);
   assert.equal(pdf.buffer.subarray(0, 4).toString(), '%PDF');
 });
+
+test('importação aceita título acima do cabeçalho, colunas vazias e nomes com grafia parecida', async () => {
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('E-MAILS');
+  ws.getCell('D2').value = 'CONTATOS DOS COLABORADORES';
+  ws.getRow(3).values = [null, null, 'Nome', 'Área', 'E-mail'];
+  ws.getRow(4).values = [null, null, 'Kellem', 'Operações', 'kellem@exemplo.com.br'];
+  ws.getRow(5).values = [null, null, 'Edson', 'Operações', 'edson@exemplo.com.br | outro@exemplo.com.br'];
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  const c = await loginAdmin();
+  await c.get('/admin/pessoas');
+  const fd = new FormData();
+  fd.append('_csrf', c.csrf);
+  fd.append('arquivo', new Blob([buf]), 'contatos.xlsx');
+  const r = await c.req('POST', '/admin/pessoas/importar', { multipart: fd });
+  assert.equal(r.status, 302);
+  assert.equal((await dbm.get('SELECT email FROM users WHERE id = ?', await userId('Kellen'))).email, 'kellem@exemplo.com.br');
+  const page = await c.get('/admin/pessoas?importacao=1');
+  assert.match(page.text, /foi associado a Kellen/);
+  assert.match(page.text, /mais de um e-mail/);
+});
