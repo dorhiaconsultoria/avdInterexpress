@@ -65,8 +65,9 @@ async function clearEvaluations() {
     await dbm.run('DELETE FROM reminders_sent');
     await dbm.run(`UPDATE checklists SET status = 'nao_iniciada', results_released_at = NULL, results_released_by = NULL,
                 manager_notes = NULL, employee_comment = NULL, closed_at = NULL`);
-    await dbm.run(`UPDATE cycles SET status = 'planejamento', started_at = NULL, closed_at = NULL, matrix_version_id = NULL
-                 WHERE status != 'encerrado'`);
+    // Sem avaliações, nenhum ciclo tem registro a preservar: todos voltam ao planejamento,
+    // inclusive um ciclo encerrado durante os testes.
+    await dbm.run(`UPDATE cycles SET status = 'planejamento', started_at = NULL, closed_at = NULL, matrix_version_id = NULL`);
   });
   const cycle = await domain.currentCycle();
   if (cycle) await domain.syncChecklists(cycle.id);
