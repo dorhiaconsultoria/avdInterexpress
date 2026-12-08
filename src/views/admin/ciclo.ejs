@@ -50,6 +50,12 @@
     <button class="btn btn-danger">Encerrar ciclo</button>
   </form>
 </section>
+<% } else if (canReopen) { %>
+<section class="card">
+  <h2>Voltar este ciclo ao planejamento</h2>
+  <p>O <%= cycle.name %> foi encerrado sem nenhuma avaliação (por exemplo, durante os testes). Volte-o ao planejamento para revisar as datas e iniciá-lo de verdade.</p>
+  <form method="post" action="/admin/ciclo/<%= cycle.id %>/reabrir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-primary">Voltar <%= cycle.name %> ao planejamento</button></form>
+</section>
 <% } else { %>
 <section class="card">
   <h2>Próximo ciclo</h2>

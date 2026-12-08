@@ -418,3 +418,20 @@ test('importação aceita título acima do cabeçalho, colunas vazias e nomes co
   assert.match(page.text, /foi associado a Kellen/);
   assert.match(page.text, /mais de um e-mail/);
 });
+
+test('ciclo encerrado durante os testes volta ao planejamento', async () => {
+  const c = await loginAdmin();
+  await dbm.setSetting('test_mode', '1');
+  await c.post('/admin/teste/apagar');
+  const cyc = await dbm.get('SELECT id FROM cycles ORDER BY id LIMIT 1');
+  await dbm.run("UPDATE cycles SET status = 'encerrado', closed_at = '2026-11-01T00:00:00Z'");
+  const page = await c.get('/admin/ciclo');
+  assert.match(page.text, /Voltar Ciclo 2026 ao planejamento/);
+  const r = await c.post(`/admin/ciclo/${cyc.id}/reabrir`);
+  assert.equal(r.status, 302);
+  assert.equal((await dbm.get('SELECT status FROM cycles WHERE id = ?', cyc.id)).status, 'planejamento');
+  // Apagar testes também reabre ciclos encerrados
+  await dbm.run("UPDATE cycles SET status = 'encerrado'");
+  await c.post('/admin/teste/apagar');
+  assert.equal((await dbm.get('SELECT status FROM cycles WHERE id = ?', cyc.id)).status, 'planejamento');
+});

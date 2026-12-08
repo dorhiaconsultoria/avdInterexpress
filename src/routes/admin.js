@@ -153,7 +153,28 @@ router.get('/ciclo', async (req, res) => {
   const cycles = await domain.listCycles();
   const cycle = await domain.currentCycle();
   const participants = cycle ? (await domain.listChecklists(cycle.id)).length : 0;
-  res.render('admin/ciclo', { title: 'Ciclo', cycles, cycle, participants, version: await domain.vigenteVersion(), draft: await domain.draftVersion() });
+  const canReopen = cycle ? await cycleReopenable(cycle) : false;
+  res.render('admin/ciclo', { title: 'Ciclo', cycles, cycle, participants, canReopen, version: await domain.vigenteVersion(), draft: await domain.draftVersion() });
+});
+
+/** Um ciclo encerrado sem nenhuma avaliação (ex.: encerrado durante os testes) pode voltar ao planejamento. */
+async function cycleReopenable(cycle) {
+  if (cycle.status !== 'encerrado') return false;
+  const hasData = await dbm.get('SELECT 1 FROM evaluations e JOIN checklists cl ON cl.id = e.checklist_id WHERE cl.cycle_id = ? LIMIT 1', cycle.id);
+  const otherOpen = await dbm.get("SELECT 1 FROM cycles WHERE status != 'encerrado' AND id != ?", cycle.id);
+  return !hasData && !otherOpen;
+}
+
+router.post('/ciclo/:id/reabrir', async (req, res) => {
+  const cycle = await domain.getCycle(Number(req.params.id));
+  if (!cycle || !(await cycleReopenable(cycle))) {
+    return auth.forbidden(res, 'Só é possível voltar ao planejamento um ciclo encerrado que não tenha nenhuma avaliação.');
+  }
+  await dbm.run("UPDATE cycles SET status = 'planejamento', started_at = NULL, closed_at = NULL, matrix_version_id = NULL WHERE id = ?", cycle.id);
+  await domain.syncChecklists(cycle.id);
+  await audit.log(req, 'alterou_ciclo', { entity: 'cycle', entityId: cycle.id, details: { acao: 'voltou ao planejamento' } });
+  await auth.flash(req, 'success', `${cycle.name} voltou para o planejamento. Revise as datas e inicie o ciclo quando estiver pronta.`);
+  return res.redirect('/admin/ciclo');
 });
 
 const DATE_FIELDS = ['start_date', 'self_deadline', 'manager_deadline', 'feedback_deadline', 'end_date'];
